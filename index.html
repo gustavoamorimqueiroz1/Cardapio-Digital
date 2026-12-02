@@ -125,10 +125,12 @@ Trono das Rosas|#1a0a2a|#ff3a7a|#4a1a4a|#ffd|Rainha Espinho`.split('\n').map(s=>
 /* ===== UTIL / ESTADO ===== */
 function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const keys={l:0,r:0,u:0,d:0,a:0,s:0,c:0,run:0};
+const keys2={l:0,r:0,u:0,d:0,a:0,s:0,c:0,run:0};
+const kmap2={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d',Numpad0:'a',Numpad1:'s',Numpad2:'c',ShiftRight:'run'};
 const kmap={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d',Space:'a',KeyZ:'a',KeyX:'s',KeyJ:'s',KeyC:'c',KeyE:'c',ShiftLeft:'run',ShiftRight:'run'};
 let sv={done:0,wxp:0,who:0,dif:0,seen:0};try{Object.assign(sv,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(sv))}catch(e){}};
-let ammo=0,paused=0,LD=[],SW=[],PZ=[],ST=null,curS=null,prevS=null,fade=1;let state='menu',isHost=false,peer,conn,lv=1,me,ally,plats=[],ens=[],cars=[],roses=[],bul=[],abul=[],ebul=[],cam=0,fr=0,K=0,lastK=0,eid=0,timer=0,intro=0,boss=null,prevC=0,shake=0,bgs=[],sparks=[];
+let ammo=0,paused=0,LD=[],SW=[],PZ=[],ST=null,curS=null,prevS=null,fade=1;let state='menu',isHost=false,localMode=false,peer,conn,lv=1,me,ally,plats=[],ens=[],cars=[],roses=[],bul=[],abul=[],ebul=[],cam=0,fr=0,K=0,lastK=0,eid=0,timer=0,intro=0,boss=null,prevC=0,shake=0,bgs=[],sparks=[];
 const ET=[[12,28,3,.45,'#6db36d'],[12,28,2,1.1,'#d65a4a'],[12,28,4,.3,'#a65ad6'],[14,10,2,.8,'#4a4a66'],[40,44,50,.5,'#c33'],[22,40,10,.3,'#7a9a5a'],[16,12,2,.8,'#6aa06a'],[30,56,14,.45,'#7a2a2a']];
 /* DIFICULDADE: nl=total de fases (10/20/30), zm=zumbis, eh=vida inimigos, a0/a1=munição inicial + por fase, ar=munição por rosa, wm=arma máxima */
 const DIF=[
@@ -194,7 +196,7 @@ function startLevel(n,hostWho){lv=n;gen(n);
     if(isHost){myWho=sv.who;allyWho=1-sv.who}
     else if(hostWho!=null){allyWho=hostWho;myWho=1-hostWho}
   }
-  me=mkP(myWho,60);me.sx=60;ally=conn?mkP(allyWho,90):null;
+  me=mkP(myWho,60);me.sx=60;ally=(conn||localMode)?mkP(allyWho,90):null;
   state='play';intro=180;cam=0;ammo=D().a0+n*D().a1;paused=0;curS=null;fade=1;
   ui.style.display='none';music(true)}
 
@@ -227,15 +229,15 @@ function safeSpawnX(sx){
 }
 
 /* ===== JOGADOR ===== */
-function pstep(p){if(p.dead)return;p.inv>0&&p.inv--;p.cd>0&&p.cd--;
-  const m=keys.r-keys.l;
-  if(keys.c&&!prevC){if(p.car){p.car.used=0;p.car=null;p.vy=-3;sfx.ok()}else{const c=cars.find(c=>Math.abs(c.x-p.x)<30&&Math.abs((c.y||GY)-p.y)<40&&c.hp>0&&!c.used);if(c){p.car=c;c.used=1;sfx.ok()}}}
-  prevC=keys.c;
+function pstep(p,ctl=keys){if(p.dead)return;p.inv>0&&p.inv--;p.cd>0&&p.cd--;
+  const m=ctl.r-ctl.l;
+  if(ctl.c&&!p.prevC){if(p.car){p.car.used=0;p.car=null;p.vy=-3;sfx.ok()}else{const c=cars.find(c=>Math.abs(c.x-p.x)<30&&Math.abs((c.y||GY)-p.y)<40&&c.hp>0&&!c.used);if(c){p.car=c;c.used=1;sfx.ok()}}}
+  p.prevC=ctl.c;
   if(p.car){p.cr=0;const c=p.car,z=c.z||[4,LW-4];
-    const spd=keys.run?(c.air?4.6:5.0):(c.air?3.4:3.6);
+    const spd=ctl.run?(c.air?4.6:5.0):(c.air?3.4:3.6);
     c.x=Math.max(z[0]+20,Math.min(z[1]-20,c.x+m*spd));
     for(const pz of PZ)if(!pz.open&&c.x>pz.gx-26&&c.x<pz.gx+30)c.x=pz.gx-26;
-    if(c.air){c.y=Math.max(46,Math.min(GY,(c.y||GY)+(keys.d-keys.u)*2.6));c.vy=0}
+    if(c.air){c.y=Math.max(46,Math.min(GY,(c.y||GY)+(ctl.d-ctl.u)*2.6));c.vy=0}
     else if(c.bt){c.y=GY;c.vy=0}
     else{
       /* Carro terrestre: verifica chão nas rodas e cai no abismo quando sai da plataforma */
@@ -254,22 +256,22 @@ function pstep(p){if(p.dead)return;p.inv>0&&p.inv--;p.cd>0&&p.cd--;
       p.hp=0;p.dead=1;p.inv=0;sfx.lose();
       return;
     }
-    if(c.air&&keys.s&&p.cd<=0&&(ammo>0||(p.cd=14,sfx.tick(),0))){ammo--;const w=wl(),b=c.f>0?0:Math.PI;bul.push(...mkb(c.x,c.y-6,b,w));p.cd=Math.max(5,16-w*2);sfx.shot();conn&&conn.send({t:'f',x:c.x,y:c.y-6,b,w})}
+    if(c.air&&ctl.s&&p.cd<=0&&(ammo>0||(p.cd=14,sfx.tick(),0))){ammo--;const w=wl(),b=c.f>0?0:Math.PI;bul.push(...mkb(c.x,c.y-6,b,w));p.cd=Math.max(5,16-w*2);sfx.shot();conn&&conn.send({t:'f',x:c.x,y:c.y-6,b,w})}
     for(const e of ens)if(!e.hc&&Math.abs(c.x-e.x)<(36+e.w)/2&&e.y>c.y-26&&e.y-e.h<c.y&&(m||c.air)){hurtE(e,e.k==4||e.k==7?2:4);e.hc=14}
     if(c.hp<=0){sfx.boom();shake=14;for(const e of ens)if(Math.abs(e.x-c.x)<60)hurtE(e,6);p.car=null;p.vy=-4;c.used=0;cars=cars.filter(z=>z!==c);p.inv=60}
-  }else{p.cr=keys.d&&p.on?1:0;
-    const walkSpd=keys.run?2.65:1.7;
+  }else{p.cr=ctl.d&&p.on?1:0;
+    const walkSpd=ctl.run?2.65:1.7;
     p.vx=p.cr?0:m*walkSpd;if(m)p.f=m;p.x=Math.max(8,Math.min(LW-8,p.x+p.vx));
     const ld=LD.find(l=>Math.abs(p.x-l[0]-4)<9&&p.y>=l[1]-1&&p.y<=l[2]+1);
-    if(!p.cl&&ld&&(keys.u&&p.y>ld[1]+3||keys.d&&p.y<=ld[1]+1&&p.y<ld[2]-3))p.cl=1;if(p.cl&&!ld)p.cl=0;
-    if(p.cl){p.x=ld[0]+4;p.vx=0;p.cr=0;p.y=Math.max(ld[1],Math.min(ld[2],p.y+(keys.d-keys.u)*1.7));p.vy=0;p.on=1;if(p.y<=ld[1]||p.y>=ld[2])p.cl=0;if(keys.a){p.cl=0;p.vy=-4.5;p.on=0}}
-    if(keys.a&&p.on&&!p.cr){p.vy=-5.7;sfx.jump()}phys(p);unblock(p);
+    if(!p.cl&&ld&&(ctl.u&&p.y>ld[1]+3||ctl.d&&p.y<=ld[1]+1&&p.y<ld[2]-3))p.cl=1;if(p.cl&&!ld)p.cl=0;
+    if(p.cl){p.x=ld[0]+4;p.vx=0;p.cr=0;p.y=Math.max(ld[1],Math.min(ld[2],p.y+(ctl.d-ctl.u)*1.7));p.vy=0;p.on=1;if(p.y<=ld[1]||p.y>=ld[2])p.cl=0;if(ctl.a){p.cl=0;p.vy=-4.5;p.on=0}}
+    if(ctl.a&&p.on&&!p.cr){p.vy=-5.7;sfx.jump()}phys(p);unblock(p);
     /* Grava ponto seguro bem afastado da borda do abismo */
     if(p.on&&onG(p.x-32)&&onG(p.x+32))p.sx=p.x;
     /* Caiu no abismo: morre na hora assim que passa do nível do chão e retorna mais para trás */
     if(p.y>GY+24){p.x=safeSpawnX(p.sx);p.y=GY;p.vy=0;p.hp=0;p.dead=1;p.inv=0;sfx.lose();return}
-    let dx=p.f,dy=0;if(keys.u){dy=m?-.7:-1;dx=m?p.f*.7:0}else if(keys.d&&!p.on){dy=m?.7:1;dx=m?p.f*.7:0}p.b=Math.atan2(dy,dx);
-    if(keys.s&&p.cd<=0&&(ammo>0||(p.cd=14,sfx.tick(),0))){ammo--;const w=wl(),y=p.y-(p.cr?7:10),b=mkb(p.x,y,p.b,w);bul.push(...b);p.cd=Math.max(5,16-w*2);sfx.shot();conn&&conn.send({t:'f',x:p.x,y,b:p.b,w})}}
+    let dx=p.f,dy=0;if(ctl.u){dy=m?-.7:-1;dx=m?p.f*.7:0}else if(ctl.d&&!p.on){dy=m?.7:1;dx=m?p.f*.7:0}p.b=Math.atan2(dy,dx);
+    if(ctl.s&&p.cd<=0&&(ammo>0||(p.cd=14,sfx.tick(),0))){ammo--;const w=wl(),y=p.y-(p.cr?7:10),b=mkb(p.x,y,p.b,w);bul.push(...b);p.cd=Math.max(5,16-w*2);sfx.shot();conn&&conn.send({t:'f',x:p.x,y,b:p.b,w})}}
   for(const e of ens)if(ov(p,e,12,p.cr?13:20))hit(p,e.k==4||e.k==5||e.k==7?2:1);
   for(let i=ebul.length-1;i>=0;i--){const b=ebul[i];if(Math.abs(b.x-p.x)<8&&b.y>p.y-(p.cr?14:22)&&b.y<p.y){hit(p,1);ebul.splice(i,1)}}
   for(const r of roses)if(!r.got&&Math.abs(r.x-p.x)<12&&Math.abs(r.y-(p.y-8))<16){r.got=1;p.hp=Math.min(p.mh,p.hp+2);sv.wxp+=4;ammo+=D().ar;sfx.rose();save()}}
@@ -286,11 +288,11 @@ function estep(e){const T=[me,ally].filter(p=>p&&!p.dead).sort((a,b)=>Math.abs(a
 
 /* ===== LOOP ===== */
 function tick(){fr++;
-  if(state==='story')ST.t++;if(state==='play'){pstep(me);pzstep();if(ammo<=0&&fr%60==0)ammo++;
+  if(state==='story')ST.t++;if(state==='play'){pstep(me,keys);if(localMode&&ally)pstep(ally,keys2);pzstep();if(ammo<=0&&fr%60==0)ammo++;
     /* Física dos carros abandonados para que caiam se estiverem no abismo */
     for(const c of cars){if(!c.used&&!c.air&&!c.bt){if(!onG(c.x-10)&&!onG(c.x+10)){c.vy=(c.vy||0)+.42;c.y=(c.y||GY)+c.vy}}}
     cars=cars.filter(c=>c.used||c.air||c.bt||(c.y||GY)<=GY+60);
-    if(ally){ally.x+=((ally.tx??ally.x)-ally.x)*.35;ally.y+=((ally.ty??ally.y)-ally.y)*.35}
+    if(ally&&!localMode){ally.x+=((ally.tx??ally.x)-ally.x)*.35;ally.y+=((ally.ty??ally.y)-ally.y)*.35}
     if(!conn||isHost){for(const e of ens.slice())if(nearP(e,650))estep(e)}
     else{for(const e of ens){e.x+=(e.tx-e.x)*.3;e.y+=(e.ty-e.y)*.3;e.fl>0&&e.fl--;e.hc>0&&e.hc--}}
     for(let i=bul.length-1;i>=0;i--){const b=bul[i];b.x+=b.vx;b.y+=b.vy;if(--b.l<=0){bul.splice(i,1);continue}
@@ -302,7 +304,7 @@ function tick(){fr++;
       if(isHost)conn.send({t:'e',E:ens.filter(e=>nearP(e,e.k==4?800:520)).map(e=>[e.id,e.k,e.x|0,e.y|0,e.hp,e.mh,e.f,e.w,e.h]),B:ebul.map(b=>[b.x|0,b.y|0]),K})}}
     if(!conn||isHost){if(me.dead&&(!ally||ally.dead)){state='over';timer=230;sfx.lose();music(false);rstW();conn&&conn.send({t:'over'})}}
     if(intro>0)intro--;if(shake>0)shake--;for(const e of ens)e.bw>0&&e.bw--;
-    const tgt=me.dead&&ally&&!ally.dead?ally:me;cam+=(Math.max(0,Math.min(LW-VW,tgt.x-130))-cam)*.12;
+    const tgt=localMode&&ally?{x:(me.x+ally.x)/2}:me.dead&&ally&&!ally.dead?ally:me;cam+=(Math.max(0,Math.min(LW-VW,tgt.x-130))-cam)*.12;
   }else if(state==='win'||state==='over'){timer--;sparks.forEach(s=>{s.x+=s.vx;s.y+=s.vy;s.l--});
     if(timer<=0&&(!conn||isHost)){if(state==='win'){if(lv>=NL()){state='end';music(false);show(ENDHTML);conn&&conn.send({t:'end'})}else go(lv+1)}
       /* Ao morrer na fase N, volta ao início da própria fase N */
@@ -410,7 +412,7 @@ function grd(T,s,zt){if(fade<1&&prevS!=null){g.globalAlpha=1-fade;ground(T,prevS
 function togglePause(){if(state!=='play'||conn)return;paused=paused?0:1;sfx.tick();if(paused){clr();music(false)}else music(true)}
 const STORY=[['EM VILA ROSA, BRUCE E LUNA','CUIDAVAM DO MAIOR JARDIM','DE ROSAS DO MUNDO.'],['ATÉ QUE UM METEORO ROXO','CAIU DO CÉU E ENVENENOU','TODAS AS PESSOAS.'],['OS MORADORES VIRARAM ZUMBIS','QUE SE ALIMENTAVAM DAS ROSAS DE','VILA ROSA...'],['AGORA BRUCE E LUNA PEGAM','AS ARMAS PARA SALVAR O JARDIM','E TRAZER AS ROSAS ROUBADAS DE VOLTA!'],
 ['NO PORÃO, ELES ACHAM O DIÁRIO','DA VÓ ROSA: CADA CHEFÃO GUARDA','UM PEDAÇO DO CORAÇÃO DO METEORO.'],['DO CEMITÉRIO ATÉ O ESPAÇO, A','JORNADA SERÁ LONGA. SÓ AS ROSAS','DÃO FORÇA, VIDA E MUNIÇÃO!'],['MAS CUIDADO: O VENENO TAMBÉM','CRIOU ZUMBIS GIGANTES, ENORMES','E MUITO DIFÍCEIS DE DERRUBAR!'],['NO FIM, O ÚLTIMO CHEFÃO GUARDA','O CORAÇÃO DO METEORO NO TRONO.','SE ELE CAIR, O VENENO ACABA...'],['BRUCE E LUNA FAZEM UMA PROMESSA:','NENHUMA ROSA SERÁ PERDIDA!','VILA ROSA VAI FLORESCER DE NOVO!']];
-const ENDHTML=`<h1>FIM!</h1><p>AS ROSAS FLORESCERAM DE NOVO.<br>O CORAÇÃO DO METEORO FOI DESTRUÍDO<br>E VILA ROSA ESTÁ SALVA!</p><p class="dim">BRUCE E LUNA VIRARAM OS HERÓIS DO JARDIM.</p><p class="cred">CRÉDITOS: GUSTAVO AMORIM QUEIROZ</p><button class="opt" data-a="menu">MENU</button>`;
+const ENDHTML=`<h1>FIM!</h1><p>AS ROSAS FLORESCERAM DE NOVO.<br>O CORAÇÃO DO METEORO FOI DESTRUÍDO.<br>A CURA DO VIRUS ZUMBI FOI DESCOBERTA, GRAÇAS A AMOSTRA DO METEORO.<br>E VILA ROSA ESTÁ SALVA!</p><p class="dim">BRUCE E LUNA VIRARAM OS HERÓIS DO JARDIM.</p><p class="cred">CRÉDITOS: GUSTAVO AMORIM QUEIROZ</p><button class="opt" data-a="menu">MENU</button>`;
 function story(cb){reset();isHost=false;ui.style.display='none';ST={i:0,t:0,cb};state='story';music(true)}
 function storyNext(){const L=STORY[ST.i].join('').length;if(ST.t>>1<L){ST.t=L*2+2;return}sfx.tick();if(++ST.i>=STORY.length)storyEnd();else ST.t=0}
 function storyEnd(){sv.seen=1;save();const cb=ST.cb;state='menu';cb&&cb()}
@@ -535,11 +537,12 @@ function render(){if(state==='story'){drawStory();return}const T=TH[(state==='me
   for(const s of sparks)R(s.c,s.x-cam,s.y,3,3);
   g.restore();atmos(SCN,fr);
   for(let i=0;i<3;i++){const hp=me.hp-i*2;R('#000',6+i*14-1,6-1,13,12);R('#400',6+i*14,6,11,10);R('#f23',6+i*14,6,hp>=2?11:hp==1?5:0,10);R('#fff6',6+i*14+1,7,3,2)}
+  if(localMode&&ally){txt('J2',54,15,'#7fffd4','left',5);for(let i=0;i<3;i++){const hp=ally.hp-i*2;R('#000',54+i*14-1,5,13,12);R('#400',54+i*14,6,11,10);R('#4af',54+i*14,6,hp>=2?11:hp==1?5:0,10);R('#fff6',55+i*14,7,3,2)}}
   txt('ARMA '+'★'.repeat(wl()),6,28,'#ffd400','left',6);txt(`FASE ${lv}/${NL()}`,VW-6,14,'#fff','right',7);txt('MUN '+ammo,VW-6,26,ammo<20?'#f55':'#9f9','right',6);txt(`${D().n} · COD:${codeForLevel(lv)}`,VW-6,36,'#7fffd4','right',5);
   {const px=96,pw=120,zc={c:'#6a6',p:'#c44',u:'#8a6a3a',m:'#99a',a:'#6cf',b:'#f3a',s:'#39f',q:'#fc3'};for(const z of zs)R(zc[z[2]]||'#666',px+z[0]/LW*pw,5,Math.max(1,(z[1]-z[0])/LW*pw),3);R('#000',px+me.x/LW*pw-1,2,3,9);R('#fff',px+me.x/LW*pw,3,1,7);if(ally)R('#ff0',px+ally.x/LW*pw,3,1,7)}
   if(boss&&ens.includes(boss)&&Math.abs(boss.x-me.x)<500){R('#000',70,VH-14,180,8);R('#400',71,VH-13,178,6);R('#e01a3a',71,VH-13,178*Math.max(0,boss.hp)/boss.mh,6);txt(T.bo,VW/2,VH-17,'#fff','center',6)}
   if(!conn||isHost||1){if(me.car)R('#000',6,38,40,5),R('#4af',7,39,38*Math.max(0,me.car.hp)/40,3)}
-  if(intro>0&&state==='play'){txt(`FASE ${lv}`,VW/2,64,'#ffd400','center',14);txt(T.n,VW/2,84,'#fff','center',9);txt(`CÓDIGO DA FASE: ${codeForLevel(lv)}`,VW/2,102,'#7fffd4','center',7)}
+  if(intro>0&&state==='play'){txt(`FASE ${lv}`,VW/2,64,'#ffd400','center',14);txt(T.n,VW/2,84,'#fff','center',9);txt(`CÓDIGO DA FASE: ${codeForLevel(lv)}`,VW/2,102,'#7fffd4','center',7);if(localMode){txt('J1: WASD · Z PULA · X ATIRA · C VEÍCULO',VW/2,151,'#fff','center',5);txt('J2: SETAS · NUM0 PULA · NUM1 ATIRA · NUM2 VEÍCULO',VW/2,162,'#7fffd4','center',4)}}
   if(me.dead&&state==='play')txt('VOCÊ CAIU! AGUARDE O PARCEIRO',VW/2,60,'#f66','center',7);
   if(state==='win'){const nxt=lv<NL()?codeForLevel(lv+1):null;R('#0008',0,54,VW,82);txt('FASE COMPLETA!',VW/2,82,'#ffd400','center',13);txt(T.bo+' DERROTADO',VW/2,100,'#fff','center',7);if(nxt)txt(`PRÓX. FASE (${lv+1}) CÓD: ${nxt}`,VW/2,118,'#7fffd4','center',6)}
   if(state==='over'){R('#000a',0,60,VW,70);txt('VOCÊ MORREU',VW/2,92,'#f33','center',14);txt('REINICIANDO A FASE...',VW/2,112,'#fff','center',6)}
@@ -550,7 +553,7 @@ let last=0,acc=0;
 
 /* ===== REDE (PeerJS) ===== */
 const PFX='armasrosas-',ABC='ABCDEFGHJKLMNPQRSTUVWXYZ';
-function reset(){try{conn&&conn.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}conn=peer=ally=null;state='menu';paused=0;music(false)}
+function reset(){try{conn&&conn.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}conn=peer=ally=null;localMode=false;state='menu';paused=0;music(false);clr()}
 function wire(c){conn=c;c.on('data',onMsg);c.on('close',()=>{if(state!=='menu'){reset();show(`<h2 style="color:#ff6b6b">CONEXÃO PERDIDA</h2><p>O parceiro saiu.</p><button class="opt" data-a="menu">VOLTAR</button>`)}})}
 function onMsg(m){
   if(m.t==='s'&&ally){
@@ -583,12 +586,12 @@ function nav(d){const n=opts().length;if(n){au();sel=(sel+d+n)%n;mark();sfx.tick
 function show(h){ui.classList.remove('ttl');ui.innerHTML=h;ui.style.display='flex';sel=0;mark()}
 function opts(){return[...ui.querySelectorAll('.opt')]}
 function mark(){opts().forEach((o,i)=>o.classList.toggle('sel',i===sel))}
-const WHO=['BRUCE (BONÉ)','LUNA (FLOR)'];
+const WHO=['BRUCE','LUNA (FLOR)'];
 const LOGO_EXT=['png','jpg','jpeg','webp'];
 function logoErr(el){const i=+el.dataset.i+1;if(i<LOGO_EXT.length){el.dataset.i=i;el.src='assets/armaserosas.'+LOGO_EXT[i]}else el.remove()}
 /* reduz a logo para baixa resolução + poucas cores (visual pixelado 8/16 bits) */
 function logoPix(el){if(el.dataset.px||!el.naturalWidth)return;el.dataset.px=1;try{const H=44,W=Math.max(8,Math.round(el.naturalWidth/el.naturalHeight*H)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.imageSmoothingEnabled=true;x.drawImage(el,0,0,W,H);const d=x.getImageData(0,0,W,H),p=d.data;for(let k=0;k<p.length;k+=4){p[k]=Math.round(p[k]/48)*48;p[k+1]=Math.round(p[k+1]/48)*48;p[k+2]=Math.round(p[k+2]/48)*48;p[k+3]=p[k+3]>127?255:0}x.putImageData(d,0,0);el.src=c.toDataURL()}catch(e){}}
-function title(){reset();show(`<div class="thead"><h1>ARMAS<br>E <i>ROSAS</i></h1><img class="logo" data-i="0" src="assets/armaserosas.png" alt="Logo" onload="logoPix(this)" onerror="logoErr(this)"></div><p class="dim">↑ ↓ ESCOLHER · ENTER CONFIRMAR</p><button class="opt" data-a="camp">CAMPANHA</button><button class="opt" data-a="multi">MULTIPLAYER (SALAS)</button><button class="opt" data-a="who">PERSONAGEM: ${WHO[sv.who]}</button><button class="opt" data-a="dif">DIFICULDADE: ${D().n} (${NL()} FASES)</button><button class="opt" data-a="hist">HISTÓRIA</button><p class="dim">←→ ANDA · SHIFT CORRE · Z PULA<br>X ATIRA · C VEÍCULO/BARCO · ENTER PAUSA</p><p class="cred">CRÉDITOS: GUSTAVO AMORIM QUEIROZ</p>`);ui.classList.add('ttl')}
+function title(){reset();const localOption=!document.body.classList.contains("touch")?'<button class="opt" data-a="local">MULTIPLAYER LOCAL (2 JOGADORES)</button>':"";show(`<div class="thead"><h1>ARMAS<br>E <i>ROSAS</i></h1><img class="logo" data-i="0" src="assets/armaserosas.png" alt="Logo" onload="logoPix(this)" onerror="logoErr(this)"></div><p class="dim">↑ ↓ ESCOLHER · ENTER CONFIRMAR</p><button class="opt" data-a="camp">CAMPANHA</button><button class="opt" data-a="multi">MULTIPLAYER ONLINE (SALAS)</button>${localOption}<button class="opt" data-a="who">PERSONAGEM: ${WHO[sv.who]}</button><button class="opt" data-a="dif">DIFICULDADE: ${D().n} (${NL()} FASES)</button><button class="opt" data-a="hist">HISTÓRIA</button><p class="dim">←→ ANDA · SHIFT CORRE · Z PULA<br>X ATIRA · C VEÍCULO/BARCO · ENTER PAUSA</p><p class="cred">CRÉDITOS: GUSTAVO AMORIM QUEIROZ</p>`);ui.classList.add('ttl')}
 function launchCamp(targetLv){
   const startFn=()=>{reset();isHost=false;startLevel(targetLv)};
   if(targetLv===1&&!sv.seen)story(startFn);else startFn();
@@ -608,7 +611,8 @@ function showCreateCodeInput(errMsg=''){
   setTimeout(()=>{const el=$('#fci');if(el)el.focus()},50);
 }
 function act(a,el){au();sfx.ok();
-  if(a==='camp')showCampOptions()
+  if(a==='local'){reset();localMode=true;isHost=false;startLevel(1)}
+  else if(a==='camp')showCampOptions()
   else if(a==='camp_lv1')launchCamp(1)
   else if(a==='camp_code_ui')showCampCodeInput()
   else if(a==='camp_with_code'){
@@ -640,8 +644,9 @@ ui.addEventListener('click',e=>{const o=e.target.closest('.opt');if(o){sel=opts(
 ui.addEventListener('pointerover',e=>{const o=e.target.closest('.opt');if(o){const i=opts().indexOf(o);if(i!==sel){sel=i;mark();au();sfx.tick()}}});
 
 /* ===== ENTRADAS ===== */
-const clr=()=>{keys.l=keys.r=keys.u=keys.d=keys.a=keys.s=keys.c=keys.run=0;const yb=$('#by');yb&&yb.classList.remove('on')};
+const clr=()=>{keys.l=keys.r=keys.u=keys.d=keys.a=keys.s=keys.c=keys.run=0;keys2.l=keys2.r=keys2.u=keys2.d=keys2.a=keys2.s=keys2.c=keys2.run=0;const yb=$('#by');yb&&yb.classList.remove('on')};
 addEventListener('keydown',e=>{
+  if(localMode&&state==='play'&&kmap2[e.code]){au();keys2[kmap2[e.code]]=1;e.preventDefault();return}
   if(e.code==='KeyM'&&document.activeElement.tagName!=='INPUT'){muted=!muted;if(!muted)au();return}
   const k=kmap[e.code];
   if(ui.style.display!=='none'){const t=document.activeElement.tagName==='INPUT';
@@ -652,7 +657,7 @@ addEventListener('keydown',e=>{
   if(paused&&e.code==='KeyQ'){paused=0;title();return}
   if(e.code==='Enter'||e.code==='KeyP'||e.code==='Escape'){if(!e.repeat)togglePause();e.preventDefault();return}
   if(k){au();keys[k]=1;e.preventDefault()}});
-addEventListener('keyup',e=>{const k=kmap[e.code];if(k)keys[k]=0});
+addEventListener('keyup',e=>{const k2=kmap2[e.code];if(k2)keys2[k2]=0;const k=kmap[e.code];if(k)keys[k]=0});
 addEventListener('blur',clr);document.addEventListener('visibilitychange',()=>{if(document.hidden){clr();if(!paused)togglePause()}});
 function bind(id,k){const el=$('#'+id);const on=e=>{e.preventDefault();au();el.classList.add('on');
   if(ui.style.display!=='none'){if(k==='u'||k==='d')nav(k==='u'?-1:1);else if(k==='a'||k==='s'){const o=opts()[sel];if(o)act(o.dataset.a,o)}return}if(state==='story'){(k==='a'||k==='s')&&storyNext();return}keys[k]=1},off=()=>{keys[k]=0;el.classList.remove('on')};
