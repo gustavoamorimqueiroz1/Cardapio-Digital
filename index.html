@@ -144,10 +144,10 @@ const GPN=['A','B','X','Y','LB','RB','LT','RT','SELECT','START','L3','R3','↑',
 const RESERVED=['Enter','NumpadEnter','KeyP','KeyM','KeyQ','Tab','MetaLeft','MetaRight','ContextMenu','F5','F11','F12'];
 const KN={ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',Space:'ESPAÇO',ShiftLeft:'SHIFT-E',ShiftRight:'SHIFT-D',ControlLeft:'CTRL-E',ControlRight:'CTRL-D',AltLeft:'ALT-E',AltRight:'ALT-D',Period:'.',Comma:',',Slash:'/',Semicolon:';',Quote:"'",BracketLeft:'[',BracketRight:']',Backslash:'\\',Minus:'-',Equal:'=',Backquote:'`',Backspace:'BKSP',CapsLock:'CAPS',NumpadDecimal:'NUM .',NumpadAdd:'NUM +',NumpadSubtract:'NUM -',NumpadMultiply:'NUM *',NumpadDivide:'NUM /'};
 const kn=c=>KN[c]||String(c).replace(/^Key/,'').replace(/^Digit/,'').replace(/^Numpad(\d)$/,'NUM $1').toUpperCase();
-let capture=null,GPB=null;
-const gpb=()=>GPB||(GPB=getGP());
+let capture=null,GPB=[null,null];
+const gpb=p=>GPB[p]||(GPB[p]=getGP(p));
 const getKB=p=>{const s=(sv.kb&&sv.kb[p])||{},o={};for(const k in DEF_KB[p])o[k]=Array.isArray(s[k])&&s[k].length?s[k].slice():DEF_KB[p][k].slice();return o};
-const getGP=()=>{const s=sv.gp||{},o={};for(const k in DEF_GP)o[k]=Array.isArray(s[k])&&s[k].length?s[k].slice():DEF_GP[k].slice();return o};
+const getGP=p=>{const all=sv.gp||{},s=Array.isArray(all)?(all[p]||{}):(p===0?all:{}),o={};for(const k in DEF_GP)o[k]=Array.isArray(s[k])&&s[k].length?s[k].slice():DEF_GP[k].slice();return o};
 function buildMaps(){for(const[o,p]of[[kmap,0],[KM1,1],[KM2,2]]){for(const k in o)delete o[k];const b=getKB(p);for(const a in b)for(const c of b[a])o[c]=a}}
 function setKB(p,b){sv.kb=sv.kb||{};sv.kb[p]=b;save();buildMaps()}
 const hintFor=p=>{const b=getKB(p),n=a=>kn(b[a][0]);return `J${p}: ${n('l')}/${n('r')} ANDA · ${n('a')} PULA · ${n('s')} ATIRA`};
@@ -156,7 +156,7 @@ function pollPads(){const gs=(navigator.getGamepads?[...navigator.getGamepads()]
   for(let i=0;i<2;i++){const gp=gs[i],o=padK[i];
     if(!gp){for(const k in o)o[k]=0;padSt[i]=0;continue}
     const B=n=>!!(gp.buttons[n]&&gp.buttons[n].pressed),E=e=>typeof e==='number'?B(e):((gp.axes[+e.slice(1,-1)]||0)*(e.slice(-1)==='+'?1:-1)>.5);
-    const G_=gpb();for(const k in G_)o[k]=G_[k].some(E)?1:0;
+    const G_=gpb(i);for(const k in G_)o[k]=G_[k].some(E)?1:0;
     const st=B(9)?1:0;if(st&&!padSt[i])togglePause();padSt[i]=st}}
 const kmap={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d',Space:'a',KeyZ:'a',KeyX:'s',KeyJ:'s',KeyC:'c',KeyE:'c',ShiftLeft:'run',ShiftRight:'run'};
 let sv={done:0,wxp:0,who:0,dif:0,seen:0};try{Object.assign(sv,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
@@ -322,6 +322,7 @@ function addE(k,x,y,n){const s=ET[k],hp=Math.ceil(k==4?(s[2]*(1+n*.09)+n*18)*D()
 function startLevel(n,hostWho,isPvP=false){
   pvpMode=!!isPvP;
   lv=n;
+  if(!pvpMode&&!conn){if(LOCAL)sv.localCampLevel=n;else sv.campLevel=n;save()}
   if(pvpMode){
     genPvP();
     pvpWxp=0;
@@ -411,7 +412,7 @@ function dmgE(e,d){e.hp-=d;e.fl=4;if(e.hp<=0&&!e.dead){e.dead=1;if(conn&&!isHost
     if(e.k==4&&!pvpMode)win()}}
 function bossBlock(e,b){if(e.k!=4)return 0;if(b.pi){b.bi=b.bi||{};if(b.bi[e.id])return 2;b.bi[e.id]=1}if(e.bw>0)return 1;e.bw=1;return 0}
 function hurtE(e,d){if(!conn||isHost)dmgE(e,d);else{e.hp-=d;e.fl=4;conn.send({t:'d',id:e.id,d})}}
-function win(){if(state!=='play')return;state='win';timer=240;sfx.win();sv.done=Math.max(sv.done,lv);save();conn&&isHost&&conn.send({t:'win'})}
+function win(){if(state!=='play')return;state='win';timer=240;sfx.win();sv.done=Math.max(sv.done,lv);if(!pvpMode&&!conn){if(LOCAL)sv.localCampLevel=Math.min(NL(),lv+1);else sv.campLevel=Math.min(NL(),lv+1)}save();conn&&isHost&&conn.send({t:'win'})}
 
 function safeSpawnX(sx){
   let x=sx==null?80:sx;
@@ -1153,7 +1154,7 @@ function launchCamp(targetLv){
   if(targetLv===1&&!sv.seen)story(startFn);else startFn();
 }
 function showCampOptions(){
-  show(`<h2>CAMPANHA</h2><p class="dim">MODO ${D().n} (${NL()} FASES)</p><button class="opt" data-a="camp_lv1">JOGAR FASE 1</button><button class="opt" data-a="camp_code_ui">INSERIR CÓDIGO DA FASE</button><button class="opt" data-a="menu">VOLTAR</button>`);
+  show(`<h2>CAMPANHA</h2><p class="dim">MODO ${D().n} (${NL()} FASES)</p><button class="opt" data-a="camp_lv1">JOGAR FASE 1</button><button class="opt" data-a="camp_code_ui">INSERIR CÓDIGO DA FASE</button><button class="opt" data-a="camp_continue">CONTINUAR FASE ${Math.max(1,Math.min(NL(),sv.campLevel||1))}</button><button class="opt" data-a="menu">VOLTAR</button>`);
 }
 function showCampCodeInput(errMsg=''){
   show(`<h2>CÓDIGO DA FASE</h2><p class="dim">DIGITE O CÓDIGO DE 4 LETRAS DA FASE<br>(LIMITE ${D().n}: ATÉ FASE ${NL()})</p><input id="cci" maxlength="4" autocomplete="off" autocapitalize="characters">${errMsg?`<p class="err">${errMsg}</p>`:''}<button class="opt" data-a="camp_with_code">IR PARA A FASE</button><button class="opt" data-a="camp">VOLTAR</button>`);
@@ -1163,13 +1164,13 @@ function showCampCodeInput(errMsg=''){
 function showCtlKb(p,msg,keep){const b=getKB(p);
   show(`<h2>TECLADO</h2><p class="dim">${PROF[p]} · ESCOLHA A AÇÃO E APERTE A NOVA TECLA${msg?`<br><span class="err">${msg}</span>`:''}</p><div class="cg">${ACTS.map(([k,n])=>`<button class="opt" data-a="kbset_${p}_${k}">${n}: ${b[k].map(kn).join('/')}</button>`).join('')}<button class="opt" data-a="kbreset_${p}">RESTAURAR PADRÃO</button><button class="opt" data-a="ctl">VOLTAR</button></div>`);
   if(keep!=null){sel=Math.min(keep,opts().length-1);mark()}}
-function showCtlGp(msg,keep){const b=getGP(),n=(navigator.getGamepads?[...navigator.getGamepads()]:[]).filter(Boolean).length;
-  show(`<h2>CONTROLE</h2><p class="dim">${n?n+' CONECTADO(S)':'NENHUM DETECTADO · APERTE UM BOTÃO NO CONTROLE'}<br>1º = J1 · 2º = J2 · START PAUSA (FIXO)<br>BOTÕES NO PADRÃO XBOX · EIXO = ANALÓGICO${msg?`<br><span class="err">${msg}</span>`:''}</p><div class="cg">${ACTS.map(([k,nm])=>`<button class="opt" data-a="gpset_${k}">${nm}: ${b[k].map(gpn).join('/')}</button>`).join('')}<button class="opt" data-a="gpreset">RESTAURAR PADRÃO</button><button class="opt" data-a="ctl">VOLTAR</button></div>`);
+function showCtlGp(msg,keep,p=0){const b=getGP(p),gs=(navigator.getGamepads?[...navigator.getGamepads()]:[]).filter(Boolean),n=gs.length;
+  show(`<h2>MANETES</h2><p class="dim">${n?n+' MANETE(S) CONECTADA(S)':'NENHUMA DETECTADA · CONECTE E APERTE UM BOTÃO'}<br>CONFIGURE CADA JOGADOR SEPARADAMENTE.<br>MANETE 1 = J1 · MANETE 2 = J2${msg?`<br><span class="err">${msg}</span>`:''}</p><button class="opt" data-a="gp_player_0">CONFIGURAR JOGADOR 1 ${p===0?'▶':''}</button><button class="opt" data-a="gp_player_1">CONFIGURAR JOGADOR 2 ${p===1?'▶':''}</button><p class="dim">J${p+1} · START PAUSA (FIXO) · PADRÃO XBOX</p><div class="cg">${ACTS.map(([k,nm])=>`<button class="opt" data-a="gpset_${p}_${k}">${nm}: ${b[k].map(gpn).join('/')}</button>`).join('')}<button class="opt" data-a="gpreset_${p}">RESTAURAR J${p+1}</button><button class="opt" data-a="ctl">VOLTAR</button></div>`);
   if(keep!=null){sel=Math.min(keep,opts().length-1);mark()}}
 function renderCap(msg){const c=capture,nm=ACTS.find(x=>x[0]===c.a)[1];
   show(`<h2>${nm}</h2><p>${c.k==='kb'?'APERTE A NOVA TECLA':'APERTE O NOVO BOTÃO NO CONTROLE'}</p><p class="dim">ESC CANCELA</p>${msg?`<p class="err">${msg}</p>`:''}<button class="opt" data-a="capcancel">CANCELAR</button>`)}
 function startCap(k,p,a){capture={k,p,a,sel,ready:k==='kb'};renderCap()}
-function cancelCap(){const c=capture;capture=null;if(!c)return;c.k==='kb'?showCtlKb(c.p,'',c.sel):showCtlGp('',c.sel)}
+function cancelCap(){const c=capture;capture=null;if(!c)return;c.k==='kb'?showCtlKb(c.p,'',c.sel):showCtlGp('',c.sel,c.p)}
 function capKey(code){const{p,a,sel:s}=capture;
   if(RESERVED.includes(code)){renderCap('TECLA RESERVADA, ESCOLHA OUTRA');return}
   if(p>0){const o=getKB(3-p);for(const k in o)if(o[k].includes(code)){renderCap('JÁ USADA PELO J'+(3-p));return}}
@@ -1181,11 +1182,11 @@ function capPad(){const c=capture,gs=(navigator.getGamepads?[...navigator.getGam
     if(c.base&&c.base[gp.index]&&hit===null)for(let i=0;i<gp.axes.length;i++){const d=(gp.axes[i]||0)-(c.base[gp.index][i]||0);if(Math.abs(d)>.6){hit='a'+i+(d>0?'+':'-');break}}}
   if(!c.ready){if(!any){c.ready=1;c.base={};for(const gp of gs)c.base[gp.index]=[...gp.axes]}return}
   if(hit===null)return;
-  const b=getGP(),isB=typeof hit==='number',old=b[c.a][0];
+  const b=getGP(c.p),isB=typeof hit==='number',old=b[c.a][0];
   for(const k in b)if(k!==c.a&&b[k].includes(hit)){b[k]=b[k].filter(x=>x!==hit);if(!b[k].length)b[k]=[old]}
   b[c.a]=b[c.a].filter(x=>(typeof x==='number')!==isB);b[c.a].unshift(hit);
-  sv.gp=b;save();GPB=null;capture=null;sfx.ok();showCtlGp('',c.sel)}
-addEventListener('gamepadconnected',()=>{if(!capture&&ui.style.display!=='none'&&ui.querySelector('[data-a="gpreset"]'))showCtlGp('',sel)});
+  sv.gp=Array.isArray(sv.gp)?sv.gp:[getGP(0),getGP(1)];sv.gp[c.p]=b;save();GPB=[null,null];capture=null;sfx.ok();showCtlGp('',c.sel,c.p)}
+addEventListener('gamepadconnected',()=>{if(!capture&&ui.style.display!=='none'&&ui.querySelector('[data-a^="gpreset_"]'))showCtlGp('',sel)});
 function launchLocal(n,pvp){reset();LOCAL=true;isHost=true;pvpScore=[0,0];startLevel(n,undefined,!!pvp)}
 function showLocalCodeInput(errMsg=''){
   show(`<h2>CÓDIGO DA FASE</h2><p class="dim">DIGITE O CÓDIGO DE 4 LETRAS DA FASE<br>(LIMITE ${D().n}: ATÉ FASE ${NL()})</p><input id="lci" maxlength="4" autocomplete="off" autocapitalize="characters">${errMsg?`<p class="err">${errMsg}</p>`:''}<button class="opt" data-a="local_with_code">IR PARA A FASE</button><button class="opt" data-a="local_coop">VOLTAR</button>`);
@@ -1201,6 +1202,7 @@ function showCreateCodeInput(errMsg=''){
 function act(a,el){au();sfx.ok();
   if(a==='camp')showCampOptions()
   else if(a==='camp_lv1')launchCamp(1)
+  else if(a==='camp_continue')launchCamp(Math.max(1,Math.min(NL(),sv.campLevel||1)))
   else if(a==='camp_code_ui')showCampCodeInput()
   else if(a==='camp_with_code'){
     const raw=($('#cci')?.value||'').trim().toUpperCase();
@@ -1214,13 +1216,15 @@ function act(a,el){au();sfx.ok();
   else if(a.startsWith('kbset_')){const q=a.split('_');startCap('kb',+q[1],q[2])}
   else if(a.startsWith('kbreset_')){const p=+a.slice(8);if(sv.kb)delete sv.kb[p];save();buildMaps();showCtlKb(p,'',sel)}
   else if(a==='ctl_gp')showCtlGp()
-  else if(a.startsWith('gpset_'))startCap('gp',0,a.slice(6))
-  else if(a==='gpreset'){delete sv.gp;save();GPB=null;showCtlGp('',sel)}
+  else if(a.startsWith('gp_player_'))showCtlGp('',null,+a.slice(10))
+  else if(a.startsWith('gpset_')){const q=a.split('_');startCap('gp',+q[1],q[2])}
+  else if(a.startsWith('gpreset_')){const p=+a.slice(8);if(Array.isArray(sv.gp))sv.gp[p]=null;else sv.gp=[getGP(0),getGP(1)];save();GPB=[null,null];showCtlGp('',sel,p)}
   else if(a==='capcancel')cancelCap()
   else if(a==='mp')show(`<h2>MULTIPLAYER</h2><p class="dim">ESCOLHA COMO JOGAR COM UM AMIGO</p><button class="opt" data-a="local">LOCAL (MESMO DISPOSITIVO)</button><button class="opt" data-a="multi">ONLINE (SALAS)</button><button class="opt" data-a="menu">VOLTAR</button>`)
   else if(a==='local')show(`<h2>MULTIPLAYER LOCAL</h2><p class="dim">DOIS JOGADORES NO MESMO DISPOSITIVO</p><button class="opt" data-a="local_coop">COOP LOCAL (CAMPANHA)</button><button class="opt" data-a="local_pvp">PVP LOCAL (TELA DIVIDIDA)</button><button class="opt" data-a="ctl">CONTROLES (TECLADO / MANETE)</button><p class="dim">${hintFor(1)}<br>${hintFor(2)}</p><button class="opt" data-a="mp">VOLTAR</button>`)
-  else if(a==='local_coop')show(`<h2>COOP LOCAL</h2><p class="dim">JUNTOS NA MESMA TELA CONTRA OS ZUMBIS<br>MODO ${D().n} (${NL()} FASES)</p><button class="opt" data-a="local_coop_lv1">JOGAR FASE 1</button><button class="opt" data-a="local_coop_code_ui">INSERIR CÓDIGO DA FASE</button><button class="opt" data-a="local">VOLTAR</button>`)
+  else if(a==='local_coop')show(`<h2>COOP LOCAL</h2><p class="dim">JUNTOS NA MESMA TELA CONTRA OS ZUMBIS<br>MODO ${D().n} (${NL()} FASES)</p><button class="opt" data-a="local_coop_lv1">JOGAR FASE 1</button><button class="opt" data-a="local_coop_code_ui">INSERIR CÓDIGO DA FASE</button><button class="opt" data-a="local_coop_continue">CONTINUAR DE ONDE PAREI (FASE ${Math.max(1,Math.min(NL(),sv.localCampLevel||1))})</button><button class="opt" data-a="local">VOLTAR</button>`)
   else if(a==='local_coop_lv1')launchLocal(1,false)
+  else if(a==='local_coop_continue')launchLocal(Math.max(1,Math.min(NL(),sv.localCampLevel||1)),false)
   else if(a==='local_coop_code_ui')showLocalCodeInput()
   else if(a==='local_with_code'){
     const raw=($('#lci')?.value||'').trim().toUpperCase();
