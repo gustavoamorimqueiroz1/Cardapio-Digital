@@ -379,6 +379,26 @@ function camP(p,k=.15){const i=p===me?0:1,lo=i?-160:0,hi=i?LW-320:LW-160,
   tx=Math.max(lo,Math.min(hi,p.x-(i?240:80))),ty=Math.max(0,Math.min(LH-VH,p.y-VH/2-20));
   p.cx+=(tx-p.cx)*k;p.cy+=(ty-p.cy)*k}
 /* coop local: quem fica para trás não sai pela esquerda da tela */
+/* coop local: o limite dos dois jogadores e a borda da tela (esquerda e direita).
+   A camera segue o ponto medio, mas nunca ultrapassa a faixa em que os dois ainda cabem na tela,
+   entao ninguem e puxado pelo outro: quem anda pra tras so para na borda da tela. */
+const COOP_M=8;
+function coopBounds(){
+  const L=cam+COOP_M,R=cam+VW-COOP_M;
+  for(const p of[me,ally]){
+    if(!p||p.dead)continue;
+    const nx=Math.max(L,Math.min(R,p.x));
+    if(nx!==p.x){p.x=nx;if(p.car)p.car.x=nx}
+  }
+}
+function coopCam(){
+  const a=[me,ally].filter(p=>p&&!p.dead);
+  if(!a.length)return;
+  const lo=Math.min(...a.map(p=>p.x)),hi=Math.max(...a.map(p=>p.x));
+  const mn=hi-VW+COOP_M,mx=lo-COOP_M,ok=mn<=mx;
+  const fit=v=>{if(ok)v=Math.max(mn,Math.min(mx,v));return Math.max(0,Math.min(LW-VW,v))};
+  cam=fit(cam+(fit((lo+hi)/2-VW/2)-cam)*.22);
+}
 function trail(p){if(!p||p.dead)return;const mn=cam+10;if(p.x<mn){p.x=mn;if(p.car)p.car.x=mn}}
 function hit(p,d,fromPvP=false){
   if(p.inv>0||p.dead)return;
@@ -525,7 +545,7 @@ function tick(){fr++;
   }
   else if(state==='play'){
     {const K1=mix(keys,padK[0]);me.k=K1;pstep(me,K1);
-      if(LOCAL&&ally){const K2=mix(keys2,padK[1]);ally.k=K2;pstep(ally,K2);if(!pvpMode){const gap=142;if(me.x>ally.x+gap){me.x=ally.x+gap;if(me.car)me.car.x=me.x}if(ally.x>me.x+gap){ally.x=me.x+gap;if(ally.car)ally.car.x=ally.x}}}}
+      if(LOCAL&&ally){const K2=mix(keys2,padK[1]);ally.k=K2;pstep(ally,K2);if(!pvpMode)coopBounds();}}
     pzstep();if(ammo<=0&&fr%60==0)ammo++;
     for(const c of cars){if(!c.used&&!c.air&&!c.bt){if(!onG(c.x-10)&&!onG(c.x+10)){c.vy=(c.vy||0)+.42;c.y=(c.y||GY)+c.vy}}}
     cars=cars.filter(c=>c.used||c.air||c.bt||(c.y||GY)<=GY+60);
@@ -578,7 +598,7 @@ function tick(){fr++;
     let tgt=me.dead&&ally&&!ally.dead?ally:me;
     if(LOCAL&&!pvpMode&&ally&&!me.dead&&!ally.dead)tgt=ally.x>me.x?ally:me;
     if(LOCAL&&pvpMode&&ally){camP(me);camP(ally)}
-    if(LOCAL&&!pvpMode&&ally){const mid=(me.x+ally.x)/2;cam+=(Math.max(0,Math.min(LW-VW,mid-VW/2))-cam)*.22;camY=0;}
+    if(LOCAL&&!pvpMode&&ally){coopCam();camY=0;}
     else if(pvpMode){
       cam+=(Math.max(0,Math.min(LW-VW,tgt.x-VW/2))-cam)*.15;
       camY+=(Math.max(0,Math.min(LH-VH,tgt.y-VH/2-20))-camY)*.15;
