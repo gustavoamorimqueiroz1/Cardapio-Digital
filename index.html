@@ -125,11 +125,24 @@ Trono das Rosas|#1a0a2a|#ff3a7a|#4a1a4a|#ffd|Rainha Espinho`.split('\n').map(s=>
 /* ===== UTIL / ESTADO ===== */
 function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const keys={l:0,r:0,u:0,d:0,a:0,s:0,c:0,run:0};
+/* ===== MULTIPLAYER LOCAL: teclas do jogador 2, controles USB/Bluetooth e mapas de teclado ===== */
+const keys2={l:0,r:0,u:0,d:0,a:0,s:0,c:0,run:0},padK=[{l:0,r:0,u:0,d:0,a:0,s:0,c:0,run:0},{l:0,r:0,u:0,d:0,a:0,s:0,c:0,run:0}],padSt=[0,0];
+const KM1={KeyA:'l',KeyD:'r',KeyW:'u',KeyS:'d',Space:'a',KeyF:'s',KeyG:'s',KeyE:'c',ShiftLeft:'run'};
+const KM2={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d',Period:'a',Numpad1:'a',Slash:'s',Numpad2:'s',Comma:'c',Numpad3:'c',ShiftRight:'run',Numpad0:'run'};
+const mix=(a,b)=>{const o={};for(const k in a)o[k]=(a[k]||b[k])?1:0;return o};
+function pollPads(){const gs=(navigator.getGamepads?[...navigator.getGamepads()]:[]).filter(Boolean);
+  for(let i=0;i<2;i++){const gp=gs[i],o=padK[i];
+    if(!gp){for(const k in o)o[k]=0;padSt[i]=0;continue}
+    const ax=gp.axes[0]||0,ay=gp.axes[1]||0,B=n=>!!(gp.buttons[n]&&gp.buttons[n].pressed);
+    o.l=(ax<-.4||B(14))?1:0;o.r=(ax>.4||B(15))?1:0;o.u=(ay<-.5||B(12))?1:0;o.d=(ay>.5||B(13))?1:0;
+    o.a=B(0)?1:0;o.s=(B(2)||B(1))?1:0;o.c=B(3)?1:0;o.run=(B(4)||B(5)||B(6)||B(7))?1:0;
+    const st=B(9)?1:0;if(st&&!padSt[i])togglePause();padSt[i]=st}}
 const kmap={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d',Space:'a',KeyZ:'a',KeyX:'s',KeyJ:'s',KeyC:'c',KeyE:'c',ShiftLeft:'run',ShiftRight:'run'};
 let sv={done:0,wxp:0,who:0,dif:0,seen:0};try{Object.assign(sv,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(sv))}catch(e){}};
 let ammo=0,paused=0,LD=[],SW=[],PZ=[],HOUSES=[],ST=null,curS=null,prevS=null,fade=1;
 let state='menu',isHost=false,pvpMode=false,cdTimer=0,pvpWxp=0,pvpWinner=0;
+let LOCAL=false,pvpScore=[0,0],VIEWER=null;
 let peer,conn,lv=1,me,ally,plats=[],ens=[],cars=[],roses=[],bul=[],abul=[],ebul=[],cam=0,camY=0,fr=0,K=0,lastK=0,eid=0,timer=0,intro=0,boss=null,prevC=0,shake=0,bgs=[],sparks=[];
 const ET=[[12,28,3,.45,'#6db36d'],[12,28,2,1.1,'#d65a4a'],[12,28,4,.3,'#a65ad6'],[14,10,2,.8,'#4a4a66'],[40,44,50,.5,'#c33'],[22,40,10,.3,'#7a9a5a'],[16,12,2,.8,'#6aa06a'],[30,56,14,.45,'#7a2a2a']];
 const DIF=[
@@ -137,7 +150,8 @@ const DIF=[
   {n:'MÉDIO',nl:20,zm:1,eh:1,a0:140,a1:10,ar:10,wm:5},
   {n:'DIFÍCIL',nl:30,zm:1.5,eh:1.25,a0:100,a1:6,ar:7,wm:4}
 ],D=()=>DIF[sv.dif||0],NL=()=>D().nl;
-const wl=()=>pvpMode?Math.min(5,1+Math.floor(pvpWxp/8)):Math.min(D().wm,1+Math.floor(sv.wxp/14));
+const wl=p=>pvpMode?Math.min(5,1+Math.floor((LOCAL&&p?(p.wx||0):pvpWxp)/8)):Math.min(D().wm,1+Math.floor(sv.wxp/14));
+const HO=()=>LOCAL?14:0;
 const mkP=(who,x,y=GY,mh=6)=>({x,y,vx:0,vy:0,f:1,hp:mh,mh,on:1,cd:0,inv:0,car:null,who,dead:0,cc:0,cr:0,b:0,sx:null,hid:0});
 
 /* ===== FASE ===== */
@@ -305,8 +319,9 @@ function startLevel(n,hostWho,isPvP=false){
     me=mkP(myWho,myX,GY,PVP_HP);
     me.f=isHost?1:-1;
     me.sx=myX;
-    ally=conn?mkP(allyWho,allyX,GY,PVP_HP):null;
+    ally=(conn||LOCAL)?mkP(allyWho,allyX,GY,PVP_HP):null;
     if(ally)ally.f=isHost?-1:1;
+    if(LOCAL&&ally){for(const p of[me,ally]){p.cx=0;p.cy=0;camP(p,1)}}
 
     state='countdown';
     cdTimer=180; // 3 segundos (3, 2, 1, VAI!)
@@ -325,7 +340,7 @@ function startLevel(n,hostWho,isPvP=false){
     if(isHost){myWho=sv.who;allyWho=1-sv.who}
     else if(hostWho!=null){allyWho=hostWho;myWho=1-hostWho}
   }
-  me=mkP(myWho,60);me.sx=60;ally=conn?mkP(allyWho,90):null;
+  me=mkP(myWho,60);me.sx=60;ally=(conn||LOCAL)?mkP(allyWho,90):null;if(LOCAL&&ally)ally.sx=90;
   state='play';intro=180;cam=0;camY=0;ammo=D().a0+n*D().a1;paused=0;curS=null;fade=1;
   ui.style.display='none';music(true)}
 
@@ -336,6 +351,12 @@ function phys(o){o.vy+=.3;const py=o.y,hw=o.w?o.w/2:6,h=o.h||20;o.y+=o.vy;o.on=0
     if(o.vy>=0&&py<=b[1]+.5&&o.y>=b[1]){o.y=b[1];o.vy=0;o.on=1}else if(o.vy<0&&py-h>=b[1]+b[3]-.5&&o.y-h<b[1]+b[3]){o.y=b[1]+b[3]+h;o.vy=0}}}
 function unblock(o){const hw=o.w?o.w/2:6,h=o.h||20;for(const b of blocks){if(o.x+hw>b[0]&&o.x-hw<b[0]+b[2]&&o.y>b[1]+1&&o.y-h<b[1]+b[3]-1)o.x=o.x<b[0]+b[2]/2?b[0]-hw:b[0]+b[2]+hw}}
 
+/* câmera da tela dividida: metade esquerda = J1, metade direita = J2 */
+function camP(p,k=.15){const i=p===me?0:1,lo=i?-160:0,hi=i?LW-320:LW-160,
+  tx=Math.max(lo,Math.min(hi,p.x-(i?240:80))),ty=Math.max(0,Math.min(LH-VH,p.y-VH/2-20));
+  p.cx+=(tx-p.cx)*k;p.cy+=(ty-p.cy)*k}
+/* coop local: quem fica para trás não sai pela esquerda da tela */
+function trail(p){if(!p||p.dead)return;const mn=cam+10;if(p.x<mn){p.x=mn;if(p.car)p.car.x=mn}}
 function hit(p,d,fromPvP=false){
   if(p.inv>0||p.dead)return;
   p.inv=pvpMode?(fromPvP?12:35):50;
@@ -351,13 +372,20 @@ function hit(p,d,fromPvP=false){
         timer=300;
         music(false);
         conn.send({t:'pvp_die'});
+      }else if(pvpMode&&LOCAL&&state==='play'){
+        pvpWinner=(p===me)?2:1;
+        pvpScore[pvpWinner-1]++;
+        state='pvp_end';
+        timer=300;
+        music(false);
+        sfx.win();
       }
     }
   }
 }
 function ov(p,e,w,h){return Math.abs(p.x-e.x)<(w+e.w)/2&&p.y>e.y-e.h&&p.y-h<e.y}
-function mkb(x,y,b,w){const A=w<2?[0]:w<3?[-.04,.04]:w<5?[-.2,0,.2]:w<6?[-.3,-.15,0,.15,.3]:[-.35,-.17,0,.17,.35],d=1+(w>=4)+(w>=6),s=w>=5?6.5:5.5;
-  return A.map(a=>({x:x+Math.cos(b)*8,y:y+Math.sin(b)*8,vx:Math.cos(b+a)*s,vy:Math.sin(b+a)*s,d,l:pvpMode?70:55,pi:w>=6,w}))}
+function mkb(x,y,b,w,o){const A=w<2?[0]:w<3?[-.04,.04]:w<5?[-.2,0,.2]:w<6?[-.3,-.15,0,.15,.3]:[-.35,-.17,0,.17,.35],d=1+(w>=4)+(w>=6),s=w>=5?6.5:5.5;
+  return A.map(a=>({x:x+Math.cos(b)*8,y:y+Math.sin(b)*8,vx:Math.cos(b+a)*s,vy:Math.sin(b+a)*s,d,l:pvpMode?70:55,pi:w>=6,w,o}))}
 function dmgE(e,d){e.hp-=d;e.fl=4;if(e.hp<=0&&!e.dead){e.dead=1;if(conn&&!isHost)return;K++;ens=ens.filter(z=>z!==e);sfx.boom();for(let i=0;i<8;i++)sparks.push({x:e.x,y:e.y-e.h/2,vx:Math.random()*4-2,vy:-Math.random()*3,l:20,c:e.k==4?'#ff0':ET[e.k][4]});
     if(e.k==4&&!pvpMode)win()}}
 function bossBlock(e,b){if(e.k!=4)return 0;if(b.pi){b.bi=b.bi||{};if(b.bi[e.id])return 2;b.bi[e.id]=1}if(e.bw>0)return 1;e.bw=1;return 0}
@@ -385,10 +413,10 @@ function checkHouseHide(p){
 }
 
 /* ===== JOGADOR ===== */
-function pstep(p){if(p.dead)return;p.inv>0&&p.inv--;p.cd>0&&p.cd--;
+function pstep(p,keys){if(p.dead)return;p.inv>0&&p.inv--;p.cd>0&&p.cd--;
   const m=keys.r-keys.l;
-  if(keys.c&&!prevC&&!pvpMode){if(p.car){p.car.used=0;p.car=null;p.vy=-3;sfx.ok()}else{const c=cars.find(c=>Math.abs(c.x-p.x)<30&&Math.abs((c.y||GY)-p.y)<40&&c.hp>0&&!c.used);if(c){p.car=c;c.used=1;sfx.ok()}}}
-  prevC=keys.c;
+  if(keys.c&&!p.pc&&!pvpMode){if(p.car){p.car.used=0;p.car=null;p.vy=-3;sfx.ok()}else{const c=cars.find(c=>Math.abs(c.x-p.x)<30&&Math.abs((c.y||GY)-p.y)<40&&c.hp>0&&!c.used);if(c){p.car=c;c.used=1;sfx.ok()}}}
+  p.pc=keys.c;
   if(p.car){p.cr=0;const c=p.car,z=c.z||[4,LW-4];
     const spd=keys.run?(c.air?4.6:5.0):(c.air?3.4:3.6);
     c.x=Math.max(z[0]+20,Math.min(z[1]-20,c.x+m*spd));
@@ -410,7 +438,7 @@ function pstep(p){if(p.dead)return;p.inv>0&&p.inv--;p.cd>0&&p.cd--;
       p.hp=0;p.dead=1;p.inv=0;sfx.lose();
       return;
     }
-    if(c.air&&keys.s&&p.cd<=0&&(ammo>0||(p.cd=14,sfx.tick(),0))){ammo--;const w=wl(),b=c.f>0?0:Math.PI;bul.push(...mkb(c.x,c.y-6,b,w));p.cd=Math.max(5,16-w*2);sfx.shot();conn&&conn.send({t:'f',x:c.x,y:c.y-6,b,w})}
+    if(c.air&&keys.s&&p.cd<=0&&(ammo>0||(p.cd=14,sfx.tick(),0))){ammo--;const w=wl(p),b=c.f>0?0:Math.PI;bul.push(...mkb(c.x,c.y-6,b,w,p));p.cd=Math.max(5,16-w*2);sfx.shot();conn&&conn.send({t:'f',x:c.x,y:c.y-6,b,w})}
     for(const e of ens)if(!e.hc&&Math.abs(c.x-e.x)<(36+e.w)/2&&e.y>c.y-26&&e.y-e.h<c.y&&(m||c.air)){hurtE(e,e.k==4||e.k==7?2:4);e.hc=14}
     if(c.hp<=0){sfx.boom();shake=14;for(const e of ens)if(Math.abs(e.x-c.x)<60)hurtE(e,6);p.car=null;p.vy=-4;c.used=0;cars=cars.filter(z=>z!==c);p.inv=60}
   }else{p.cr=keys.d&&p.on?1:0;
@@ -426,7 +454,7 @@ function pstep(p){if(p.dead)return;p.inv>0&&p.inv--;p.cd>0&&p.cd--;
     let dx=p.f,dy=0;if(keys.u){dy=m?-.7:-1;dx=m?p.f*.7:0}else if(keys.d&&!p.on){dy=m?.7:1;dx=m?p.f*.7:0}p.b=Math.atan2(dy,dx);
     if(keys.s&&p.cd<=0&&(ammo>0||(p.cd=14,sfx.tick(),0))){
       if(!pvpMode)ammo--;
-      const w=wl(),y=p.y-(p.cr?7:10),b=mkb(p.x,y,p.b,w);bul.push(...b);
+      const w=wl(p),y=p.y-(p.cr?7:10),b=mkb(p.x,y,p.b,w,p);bul.push(...b);
       p.cd=pvpMode?Math.max(10,20-w*2):Math.max(5,16-w*2);
       sfx.shot();conn&&conn.send({t:'f',x:p.x,y,b:p.b,w})
     }
@@ -438,7 +466,7 @@ function pstep(p){if(p.dead)return;p.inv>0&&p.inv--;p.cd>0&&p.cd--;
     r.got=1;
     if(pvpMode){
       // No modo competitivo, flores aumentam apenas a arma e munição, NÃO aumentam sangue!
-      pvpWxp+=4;
+      if(LOCAL)p.wx=(p.wx||0)+4;else pvpWxp+=4;
       sfx.rose();
       conn&&conn.send({t:'rose',x:r.x,y:r.y});
     }else{
@@ -473,10 +501,12 @@ function tick(){fr++;
     camY+=(Math.max(0,Math.min(LH-VH,me.y-VH/2-20))-camY)*.2;
   }
   else if(state==='play'){
-    pstep(me);pzstep();if(ammo<=0&&fr%60==0)ammo++;
+    {const K1=LOCAL?mix(keys,padK[0]):keys;me.k=K1;pstep(me,K1);
+      if(LOCAL&&ally){const K2=mix(keys2,padK[1]);ally.k=K2;pstep(ally,K2);if(!pvpMode){trail(me);trail(ally)}}}
+    pzstep();if(ammo<=0&&fr%60==0)ammo++;
     for(const c of cars){if(!c.used&&!c.air&&!c.bt){if(!onG(c.x-10)&&!onG(c.x+10)){c.vy=(c.vy||0)+.42;c.y=(c.y||GY)+c.vy}}}
     cars=cars.filter(c=>c.used||c.air||c.bt||(c.y||GY)<=GY+60);
-    if(ally){ally.x+=((ally.tx??ally.x)-ally.x)*.35;ally.y+=((ally.ty??ally.y)-ally.y)*.35}
+    if(ally&&!LOCAL){ally.x+=((ally.tx??ally.x)-ally.x)*.35;ally.y+=((ally.ty??ally.y)-ally.y)*.35}
     if(!conn||isHost){for(const e of ens.slice())if(nearP(e,650))estep(e)}
     else{for(const e of ens){e.x+=(e.tx-e.x)*.3;e.y+=(e.ty-e.y)*.3;e.fl>0&&e.fl--;e.hc>0&&e.hc--}}
 
@@ -486,11 +516,12 @@ function tick(){fr++;
       if(--b.l<=0||b.x<0||b.x>LW||b.y<0||b.y>GY){bul.splice(i,1);continue}
       let hitSomething=false;
       // Verifica acerto no oponente no PvP
-      if(pvpMode&&ally&&!ally.dead){
-        const ah=ally.cr?14:22;
-        if(Math.abs(b.x-ally.x)<9&&b.y>ally.y-ah&&b.y<ally.y+2){
+      const tg=(LOCAL&&b.o===ally)?me:ally;
+      if(pvpMode&&tg&&!tg.dead){
+        const ah=tg.cr?14:22;
+        if(Math.abs(b.x-tg.x)<9&&b.y>tg.y-ah&&b.y<tg.y+2){
           const dmg=2+b.d; // ~3 a 5 de dano por tiro -> 30 a 50 tiros para zerar 150 HP (~1 minuto de partida)
-          ally.hp=Math.max(0,ally.hp-dmg);
+          if(LOCAL)hit(tg,dmg,true);else ally.hp=Math.max(0,ally.hp-dmg);
           for(let k=0;k<4;k++)sparks.push({x:b.x,y:b.y,vx:Math.random()*3-1.5,vy:-Math.random()*2,l:12,c:'#f33'});
           conn&&conn.send({t:'pvp_hit',d:dmg});
           sfx.hit();
@@ -521,7 +552,9 @@ function tick(){fr++;
     if(!pvpMode&&(!conn||isHost)){if(me.dead&&(!ally||ally.dead)){state='over';timer=230;sfx.lose();music(false);rstW();conn&&conn.send({t:'over'})}}
     if(intro>0)intro--;if(shake>0)shake--;for(const e of ens)e.bw>0&&e.bw--;
 
-    const tgt=me.dead&&ally&&!ally.dead?ally:me;
+    let tgt=me.dead&&ally&&!ally.dead?ally:me;
+    if(LOCAL&&!pvpMode&&ally&&!me.dead&&!ally.dead)tgt=ally.x>me.x?ally:me;
+    if(LOCAL&&pvpMode&&ally){camP(me);camP(ally)}
     if(pvpMode){
       cam+=(Math.max(0,Math.min(LW-VW,tgt.x-VW/2))-cam)*.15;
       camY+=(Math.max(0,Math.min(LH-VH,tgt.y-VH/2-20))-camY)*.15;
@@ -534,7 +567,7 @@ function tick(){fr++;
     timer--;
     sparks.forEach(s=>{s.x+=s.vx;s.y+=s.vy;s.l--});
     if(timer<=0){
-      title();
+      if(LOCAL)startLevel(1,undefined,true);else title();
     }
   }
   else if(state==='win'||state==='over'){timer--;sparks.forEach(s=>{s.x+=s.vx;s.y+=s.vy;s.l--});
@@ -649,7 +682,7 @@ const STORY30=[['NO TRONO DAS ROSAS, A RAINHA','ESPINHO PROTEGE O CORAÇÃO','DO
 const STORYALL=STORY25.concat(STORY30);
 function storyNext(){const pages=ST.lines||STORY,L=pages[ST.i].join('').length;if(ST.t>>1<L){ST.t=L*2+2;return}sfx.tick();if(++ST.i>=pages.length)storyEnd();else ST.t=0}
 function storyEnd(){if(!ST.lines)sv.seen=1;save();const cb=ST.cb;state='menu';cb&&cb()}
-function storySequence(lines,cb){reset();isHost=false;ui.style.display='none';ST={i:0,t:0,cb,lines};state='story';music(true)}
+function storySequence(lines,cb){const lc=LOCAL;reset();LOCAL=lc;isHost=false;ui.style.display='none';ST={i:0,t:0,cb,lines};state='story';music(true)}
 function sky(a,b){const q=g.createLinearGradient(0,0,0,140);q.addColorStop(0,a);q.addColorStop(1,b);g.fillStyle=q;g.fillRect(0,0,VW,VH)}
 let BQ=[];function bigD(x,y,who,f,s,mv){g.save();g.translate(x,y);g.scale(s,s);chr(0,0,f,who,fr,mv||0,0);g.restore()}
 function big(x,y,who,f,s,mv){if(who)bigD(x,y,who,f,s,mv);else BQ.push([x,y,who,f,s,mv])}
@@ -898,11 +931,8 @@ function drawOverheadHp(x,y,hp,mh,isMe){
   R(isMe?(ratio>.4?'#2ee64a':ratio>.2?'#ffd400':'#ff2a2a'):'#ff4d6d',bx,by,Math.ceil(w*ratio),h);
 }
 
-function render(){
-  if(state==='story'){drawStory();return}
-  const T=pvpMode?TH[27]:(TH[(state==='menu'?0:lv-1)]||TH[0]),t=fr;
-  const gr=g.createLinearGradient(0,0,0,VH);gr.addColorStop(0,T.s1);gr.addColorStop(1,T.s2);g.fillStyle=gr;g.fillRect(0,0,VW,VH);
-  if(state==='menu'){R('#0006',0,0,VW,VH);return}
+function drawWorld(T,t,viewer){
+  VIEWER=viewer;
   g.save();if(shake>0)g.translate(Math.random()*3-1.5,Math.random()*3-1.5);
   const zt=zoneAt(cam+VW/2),SCN=pvpMode?11:(zt=='u'?(lv%2?5:2):zt=='m'?2:zt=='a'?12:zt=='s'?13:SC[lv-1]);
   scn(T,SCN,t);
@@ -915,7 +945,7 @@ function render(){
 
   // Desenha casinhas antes do jogador para ele poder entrar nelas
   for(const h of HOUSES){
-    const meIn=me&&!me.dead&&Math.abs(me.x-(h.x+h.w/2))<14&&Math.abs(me.y-h.y)<6;
+    const meIn=VIEWER&&!VIEWER.dead&&Math.abs(VIEWER.x-(h.x+h.w/2))<14&&Math.abs(VIEWER.y-h.y)<6;
     drawHideHouse(h,meIn);
   }
 
@@ -927,35 +957,67 @@ function render(){
   for(const p of P){
     if(!p)continue;
     // Se for o oponente no PvP e ele estiver escondido dentro de uma casinha, NÃO desenha ele!
-    if(p!==me && pvpMode && p.hid)continue;
+    if(p!==VIEWER && pvpMode && p.hid)continue;
     const x=p.x-cam|0,y=p.y-camY|0;
     if(x<-30||x>VW+30||y<-30||y>VH+40)continue;
 
     if(p.dead){R('#ccc',x-4,y-14,8,14);R('#888',x-1,y-12,2,8);R('#888',x-3,y-9,6,2);continue}
     g.save();
-    if(p===me&&pvpMode&&p.hid)g.globalAlpha=.38; // Transparência para você saber que está oculto na casinha
+    if(p===VIEWER&&pvpMode&&p.hid)g.globalAlpha=.38; // Transparência para você saber que está oculto na casinha
     if(p.car||p.c){
       const air=p.car?p.car.air:p.c==2;
       if(air){drawPlane(p.f,x,y-4,'#fff',t);R('#000',x+p.f*3-3,y-22,6,6);R('#ffd9b0',x+p.f*3-2,y-21,4,4)}
       else{const bt=p.car?p.car.bt:p.c==3;chr(x,y-(bt?2:4),p.f,p.who,t,0,p.inv>0&&t%4<2||p.i);if(bt)drawBoat(p.car||{f:p.f,col:'#c8863a'},x);else drawCar(p.car||{f:p.f,y:p.y},x,'#fff')}
     }else{
-      chr(x,y,p.f,p.who,t,p===me?keys.l||keys.r:Math.abs((p.ux||0))>.3,p.inv>0&&t%4<2||p.i,p.b,p.cr);
+      chr(x,y,p.f,p.who,t,p.k?(p.k.l||p.k.r):Math.abs((p.ux||0))>.3,p.inv>0&&t%4<2||p.i,p.b,p.cr);
     }
     g.restore();
 
+    if(LOCAL&&!pvpMode&&!p.dead)txt(p===me?'J1':'J2',x,y-34,p===me?'#7fffd4':'#ff7ab8','center',5);
     // Barrinha de sangue acima do personagem no modo PvP
     if(pvpMode&&!p.dead){
-      drawOverheadHp(x,y,p.hp,p.mh,p===me);
+      drawOverheadHp(x,y,p.hp,p.mh,p===VIEWER);
     }
   }
 
   for(const b of bul.concat(abul)){const bx=b.x-cam,by=b.y-camY;if(bx<-10||bx>VW+10||by<-10||by>VH+10)continue;R('#000',bx-2,by-2,5,5);R(b.w>=5?'#ff6a9a':'#ffe14a',bx-1,by-1,3,3)}
   for(const b of ebul){const bx=b.x-cam,by=b.y-camY;if(bx<-10||bx>VW+10||by<-10||by>VH+10)continue;R('#000',bx-3,by-3,6,6);R('#f33',bx-2,by-2,4,4)}
   for(const s of sparks)R(s.c,s.x-cam,s.y-camY,3,3);
-  g.restore();atmos(SCN,fr);
+  g.restore();return SCN}
+
+function render(){
+  if(state==='story'){drawStory();return}
+  const T=pvpMode?TH[27]:(TH[(state==='menu'?0:lv-1)]||TH[0]),t=fr;
+  const gr=g.createLinearGradient(0,0,0,VH);gr.addColorStop(0,T.s1);gr.addColorStop(1,T.s2);g.fillStyle=gr;g.fillRect(0,0,VW,VH);
+  if(state==='menu'){R('#0006',0,0,VW,VH);return}
+  let SCN;
+  if(LOCAL&&pvpMode&&me&&ally){
+    const sc=cam,sy=camY;
+    for(let i=0;i<2;i++){const p=i?ally:me;g.save();g.beginPath();g.rect(i*160,0,160,VH);g.clip();cam=p.cx;camY=p.cy;SCN=drawWorld(T,t,p);g.restore()}
+    cam=sc;camY=sy;R('#000',158,0,4,VH);R('#ffd400',159,0,2,VH);
+  }else SCN=drawWorld(T,t,me);
+  atmos(SCN,fr);
 
   // HUD
-  if(pvpMode){
+  if(pvpMode&&LOCAL&&ally){
+    const bar=(x,p,c,l,al)=>{const w=64,f=w*Math.max(0,p.hp)/p.mh,tx=al==='right'?x+w:x;R('#000',x-1,5,w+2,10);R('#400',x,6,w,8);R(c,al==='right'?x+w-f:x,6,f,8);txt(l+' '+p.hp,tx,24,c,al,6);txt('ARMA '+'★'.repeat(wl(p)),tx,34,'#ffd400',al,6)};
+    bar(6,me,'#2ee64a','J1','left');bar(VW-70,ally,'#ff4d6d','J2','right');
+    R('#000',VW/2-22,2,44,14);txt(pvpScore[0]+' x '+pvpScore[1],VW/2,12,'#ffd400','center',7);
+    if(state==='countdown'){
+      R('#0008',0,0,VW,VH);
+      const sec=Math.ceil(cdTimer/60);
+      txt('PREPARE-SE!',VW/2,66,'#7fffd4','center',10);
+      txt(sec>0?String(sec):'VAI!',VW/2,116,'#ffd400','center',32);
+      txt('J1: WASD · ESPAÇO PULA · F ATIRA',VW/2,150,'#7fffd4','center',5);
+      txt('J2: SETAS · . PULA · / ATIRA',VW/2,162,'#ff7ab8','center',5);
+    }
+    if(state==='pvp_end'){
+      R('#000b',0,50,VW,110);
+      txt('JOGADOR '+pvpWinner+' VENCEU!',VW/2,88,'#ffd400','center',12);
+      txt('PLACAR  J1 '+pvpScore[0]+' x '+pvpScore[1]+' J2',VW/2,112,'#7fffd4','center',6);
+      txt('PRÓXIMA RODADA...',VW/2,134,'#fff','center',6);
+    }
+  }else if(pvpMode){
     // HUD Competitivo 1v1
     R('#000',6,6,82,10);R('#400',7,7,80,8);R('#2ee64a',7,7,80*Math.max(0,me.hp)/me.mh,8);
     txt(`VOCÊ ${me.hp}`,8,24,'#7fffd4','left',6);
@@ -988,25 +1050,26 @@ function render(){
   }else{
     // HUD Campanha / Coop
     for(let i=0;i<3;i++){const hp=me.hp-i*2;R('#000',6+i*14-1,6-1,13,12);R('#400',6+i*14,6,11,10);R('#f23',6+i*14,6,hp>=2?11:hp==1?5:0,10);R('#fff6',6+i*14+1,7,3,2)}
-    txt('ARMA '+'★'.repeat(wl()),6,28,'#ffd400','left',6);txt(`FASE ${lv}/${NL()}`,VW-6,14,'#fff','right',7);txt('MUN '+ammo,VW-6,26,ammo<20?'#f55':'#9f9','right',6);txt(`${D().n} · COD:${codeForLevel(lv)}`,VW-6,36,'#7fffd4','right',5);
+    if(LOCAL&&ally){for(let i=0;i<3;i++){const hp=ally.hp-i*2;R('#000',6+i*14-1,20-1,13,12);R('#400',6+i*14,20,11,10);R('#c4f',6+i*14,20,hp>=2?11:hp==1?5:0,10);R('#fff6',6+i*14+1,21,3,2)}txt('J1',49,14,'#f77','left',5);txt('J2',49,29,'#c4f','left',5)}
+    txt('ARMA '+'★'.repeat(wl()),6,28+HO(),'#ffd400','left',6);txt(`FASE ${lv}/${NL()}`,VW-6,14,'#fff','right',7);txt('MUN '+ammo,VW-6,26,ammo<20?'#f55':'#9f9','right',6);txt(`${D().n} · COD:${codeForLevel(lv)}`,VW-6,36,'#7fffd4','right',5);
     {const px=96,pw=120,zc={c:'#6a6',p:'#c44',u:'#8a6a3a',m:'#99a',a:'#6cf',b:'#f3a',s:'#39f',q:'#fc3'};for(const z of zs)R(zc[z[2]]||'#666',px+z[0]/LW*pw,5,Math.max(1,(z[1]-z[0])/LW*pw),3);R('#000',px+me.x/LW*pw-1,2,3,9);R('#fff',px+me.x/LW*pw,3,1,7);if(ally)R('#ff0',px+ally.x/LW*pw,3,1,7)}
-    if(boss&&ens.includes(boss)&&Math.abs(boss.x-me.x)<500){R('#000',70,VH-14,180,8);R('#400',71,VH-13,178,6);R('#e01a3a',71,VH-13,178*Math.max(0,boss.hp)/boss.mh,6);txt(T.bo,VW/2,VH-17,'#fff','center',6)}
-    if(!conn||isHost||1){if(me.car)R('#000',6,38,40,5),R('#4af',7,39,38*Math.max(0,me.car.hp)/40,3)}
-    if(intro>0&&state==='play'){txt(`FASE ${lv}`,VW/2,64,'#ffd400','center',14);txt(T.n,VW/2,84,'#fff','center',9);txt(`CÓDIGO DA FASE: ${codeForLevel(lv)}`,VW/2,102,'#7fffd4','center',7)}
-    if(me.dead&&state==='play')txt('VOCÊ CAIU! AGUARDE O PARCEIRO',VW/2,60,'#f66','center',7);
+    if(boss&&ens.includes(boss)&&(LOCAL?nearP(boss,500):Math.abs(boss.x-me.x)<500)){R('#000',70,VH-14,180,8);R('#400',71,VH-13,178,6);R('#e01a3a',71,VH-13,178*Math.max(0,boss.hp)/boss.mh,6);txt(T.bo,VW/2,VH-17,'#fff','center',6)}
+    if(!conn||isHost||1){if(me.car)R('#000',6,38+HO(),40,5),R('#4af',7,39+HO(),38*Math.max(0,me.car.hp)/40,3);if(LOCAL&&ally&&ally.car)R('#000',6,45+HO(),40,5),R('#e8a',7,46+HO(),38*Math.max(0,ally.car.hp)/40,3)}
+    if(intro>0&&state==='play'){txt(`FASE ${lv}`,VW/2,64,'#ffd400','center',14);txt(T.n,VW/2,84,'#fff','center',9);txt(`CÓDIGO DA FASE: ${codeForLevel(lv)}`,VW/2,102,'#7fffd4','center',7);if(LOCAL){txt('J1: WASD · ESPAÇO · F · E',VW/2,124,'#7fffd4','center',5);txt('J2: SETAS · . · / · ,',VW/2,136,'#ff7ab8','center',5)}}
+    if(state==='play'){if(LOCAL&&ally){if(me.dead&&!ally.dead)txt('J1 CAIU! J2 CONTINUA',VW/2,60,'#f66','center',7);else if(ally.dead&&!me.dead)txt('J2 CAIU! J1 CONTINUA',VW/2,60,'#f66','center',7)}else if(me.dead)txt('VOCÊ CAIU! AGUARDE O PARCEIRO',VW/2,60,'#f66','center',7)}
     if(state==='win'){const nxt=lv<NL()?codeForLevel(lv+1):null;R('#0008',0,54,VW,82);txt('FASE COMPLETA!',VW/2,82,'#ffd400','center',13);txt(T.bo+' DERROTADO',VW/2,100,'#fff','center',7);if(nxt)txt(`PRÓX. FASE (${lv+1}) CÓD: ${nxt}`,VW/2,118,'#7fffd4','center',6)}
-    if(state==='over'){R('#000a',0,60,VW,70);txt('VOCÊ MORREU',VW/2,92,'#f33','center',14);txt('REINICIANDO A FASE...',VW/2,112,'#fff','center',6)}
+    if(state==='over'){R('#000a',0,60,VW,70);txt(LOCAL?'FIM DE JOGO':'VOCÊ MORREU',VW/2,92,'#f33','center',14);txt('REINICIANDO A FASE...',VW/2,112,'#fff','center',6)}
   }
   if(paused){R('#000b',0,0,VW,VH);txt('PAUSADO',VW/2,82,'#ffd400','center',14);txt(pvpMode?'MODO COMPETITIVO 1V1':`FASE ${lv} · CÓDIGO: ${codeForLevel(lv)}`,VW/2,102,'#7fffd4','center',6);txt('START / ENTER: CONTINUAR',VW/2,120,'#fff','center',6);txt('Q OU BOTÃO MENU: SAIR',VW/2,134,'#aaa','center',6)}
 }
 
 let padIG=-1;function padSync(){const ig=(state==='play'||state==='countdown'||state==='win'||state==='over'||state==='pvp_end')?1:0;if(ig!==padIG){padIG=ig;document.body.classList.toggle('ingame',!!ig);if(!ig){clr();const k=$('#kn');k&&(k.style.transform='')}}}
-function loop(now){requestAnimationFrame(loop);padSync();acc+=Math.min(100,now-last);last=now;while(acc>=16.67){acc-=16.67;if(state!=='menu'&&!paused)tick()}render()}
+function loop(now){requestAnimationFrame(loop);padSync();if(LOCAL)pollPads();acc+=Math.min(100,now-last);last=now;while(acc>=16.67){acc-=16.67;if(state!=='menu'&&!paused)tick()}render()}
 let last=0,acc=0;
 
 /* ===== REDE (PeerJS) ===== */
 const PFX='armasrosas-',ABC='ABCDEFGHJKLMNPQRSTUVWXYZ';
-function reset(){try{conn&&conn.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}conn=peer=ally=null;state='menu';paused=0;pvpMode=false;music(false)}
+function reset(){try{conn&&conn.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}conn=peer=ally=null;state='menu';paused=0;pvpMode=false;LOCAL=false;music(false)}
 function wire(c){conn=c;c.on('data',onMsg);c.on('close',()=>{if(state!=='menu'&&state!=='pvp_end'){reset();show(`<h2 style="color:#ff6b6b">CONEXÃO PERDIDA</h2><p>O outro jogador saiu.</p><button class="opt" data-a="menu">VOLTAR</button>`)}})}
 function onMsg(m){
   if(m.t==='s'&&ally){
@@ -1063,7 +1126,7 @@ const WHO=['BRUCE (BONÉ)','LUNA (FLOR)'];
 const LOGO_EXT=['png','jpg','jpeg','webp'];
 function logoErr(el){const i=+el.dataset.i+1;if(i<LOGO_EXT.length){el.dataset.i=i;el.src='assets/armaserosas.'+LOGO_EXT[i]}else el.remove()}
 function logoPix(el){if(el.dataset.px||!el.naturalWidth)return;el.dataset.px=1;try{const H=44,W=Math.max(8,Math.round(el.naturalWidth/el.naturalHeight*H)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.imageSmoothingEnabled=true;x.drawImage(el,0,0,W,H);const d=x.getImageData(0,0,W,H),p=d.data;for(let k=0;k<p.length;k+=4){p[k]=Math.round(p[k]/48)*48;p[k+1]=Math.round(p[k+1]/48)*48;p[k+2]=Math.round(p[k+2]/48)*48;p[k+3]=p[k+3]>127?255:0}x.putImageData(d,0,0);el.src=c.toDataURL()}catch(e){}}
-function title(){reset();show(`<div class="thead"><h1>ARMAS<br>E <i>ROSAS</i></h1><img class="logo" data-i="0" src="assets/armaserosas.png" alt="Logo" onload="logoPix(this)" onerror="logoErr(this)"></div><p class="dim">↑ ↓ ESCOLHER · ENTER CONFIRMAR</p><button class="opt" data-a="camp">CAMPANHA</button><button class="opt" data-a="multi">MULTIPLAYER (SALAS)</button><button class="opt" data-a="who">PERSONAGEM: ${WHO[sv.who]}</button><button class="opt" data-a="dif">DIFICULDADE: ${D().n} (${NL()} FASES)</button><button class="opt" data-a="hist">HISTÓRIA</button><p class="dim">←→ ANDA · SHIFT CORRE · Z PULA<br>X ATIRA · C VEÍCULO/BARCO · ENTER PAUSA</p><p class="cred">CRÉDITOS: GUSTAVO AMORIM QUEIROZ</p>`);ui.classList.add('ttl')}
+function title(){reset();show(`<div class="thead"><h1>ARMAS<br>E <i>ROSAS</i></h1><img class="logo" data-i="0" src="assets/armaserosas.png" alt="Logo" onload="logoPix(this)" onerror="logoErr(this)"></div><p class="dim">↑ ↓ ESCOLHER · ENTER CONFIRMAR</p><button class="opt" data-a="camp">CAMPANHA</button><button class="opt" data-a="mp">MULTIPLAYER</button><button class="opt" data-a="who">PERSONAGEM: ${WHO[sv.who]}</button><button class="opt" data-a="dif">DIFICULDADE: ${D().n} (${NL()} FASES)</button><button class="opt" data-a="hist">HISTÓRIA</button><p class="dim">←→ ANDA · SHIFT CORRE · Z PULA<br>X ATIRA · C VEÍCULO/BARCO · ENTER PAUSA</p><p class="cred">CRÉDITOS: GUSTAVO AMORIM QUEIROZ</p>`);ui.classList.add('ttl')}
 function launchCamp(targetLv){
   const startFn=()=>{reset();isHost=false;startLevel(targetLv,undefined,false)};
   if(targetLv===1&&!sv.seen)story(startFn);else startFn();
@@ -1074,6 +1137,11 @@ function showCampOptions(){
 function showCampCodeInput(errMsg=''){
   show(`<h2>CÓDIGO DA FASE</h2><p class="dim">DIGITE O CÓDIGO DE 4 LETRAS DA FASE<br>(LIMITE ${D().n}: ATÉ FASE ${NL()})</p><input id="cci" maxlength="4" autocomplete="off" autocapitalize="characters">${errMsg?`<p class="err">${errMsg}</p>`:''}<button class="opt" data-a="camp_with_code">IR PARA A FASE</button><button class="opt" data-a="camp">VOLTAR</button>`);
   setTimeout(()=>{const el=$('#cci');if(el)el.focus()},50);
+}
+function launchLocal(n,pvp){reset();LOCAL=true;isHost=true;pvpScore=[0,0];startLevel(n,undefined,!!pvp)}
+function showLocalCodeInput(errMsg=''){
+  show(`<h2>CÓDIGO DA FASE</h2><p class="dim">DIGITE O CÓDIGO DE 4 LETRAS DA FASE<br>(LIMITE ${D().n}: ATÉ FASE ${NL()})</p><input id="lci" maxlength="4" autocomplete="off" autocapitalize="characters">${errMsg?`<p class="err">${errMsg}</p>`:''}<button class="opt" data-a="local_with_code">IR PARA A FASE</button><button class="opt" data-a="local_coop">VOLTAR</button>`);
+  setTimeout(()=>{const el=$('#lci');if(el)el.focus()},50);
 }
 function showCreateOptions(errMsg=''){
   show(`<h2>CRIAR SALA COOP</h2><p class="dim">ESCOLHA COMO INICIAR O COOP ONLINE</p><button class="opt" data-a="create_lv1">CRIAR SALA (FASE 1)</button><button class="opt" data-a="create_code_ui">INSERIR CÓDIGO DA FASE</button>${errMsg?`<p class="err">${errMsg}</p>`:''}<button class="opt" data-a="multi_coop">VOLTAR</button>`);
@@ -1093,7 +1161,20 @@ function act(a,el){au();sfx.ok();
     if(lvNum>NL()){showCampCodeInput(`FASE ${lvNum} EXCEDE O MODO ${D().n}!`);return}
     launchCamp(lvNum);
   }
-  else if(a==='multi')show(`<h2>MULTIPLAYER ONLINE</h2><p class="dim">ESCOLHA O MODO DE JOGO</p><button class="opt" data-a="multi_pvp">COMPETITIVO 1V1 (PVP)</button><button class="opt" data-a="multi_coop">COOP HISTÓRIA (2 JOGADORES)</button><button class="opt" data-a="menu">VOLTAR</button>`)
+  else if(a==='mp')show(`<h2>MULTIPLAYER</h2><p class="dim">ESCOLHA COMO JOGAR COM UM AMIGO</p><button class="opt" data-a="local">LOCAL (MESMO DISPOSITIVO)</button><button class="opt" data-a="multi">ONLINE (SALAS)</button><button class="opt" data-a="menu">VOLTAR</button>`)
+  else if(a==='local')show(`<h2>MULTIPLAYER LOCAL</h2><p class="dim">DOIS JOGADORES NO MESMO DISPOSITIVO</p><button class="opt" data-a="local_coop">COOP LOCAL (CAMPANHA)</button><button class="opt" data-a="local_pvp">PVP LOCAL (TELA DIVIDIDA)</button><p class="dim">J1: WASD ANDA · ESPAÇO PULA · F ATIRA<br>E VEÍCULO · SHIFT ESQ. CORRE<br>J2: SETAS ANDA · . PULA · / ATIRA<br>, VEÍCULO · SHIFT DIR. CORRE<br>CONTROLES USB/BLUETOOTH TAMBÉM VALEM</p><button class="opt" data-a="mp">VOLTAR</button>`)
+  else if(a==='local_coop')show(`<h2>COOP LOCAL</h2><p class="dim">JUNTOS NA MESMA TELA CONTRA OS ZUMBIS<br>MODO ${D().n} (${NL()} FASES)</p><button class="opt" data-a="local_coop_lv1">JOGAR FASE 1</button><button class="opt" data-a="local_coop_code_ui">INSERIR CÓDIGO DA FASE</button><button class="opt" data-a="local">VOLTAR</button>`)
+  else if(a==='local_coop_lv1')launchLocal(1,false)
+  else if(a==='local_coop_code_ui')showLocalCodeInput()
+  else if(a==='local_with_code'){
+    const raw=($('#lci')?.value||'').trim().toUpperCase();
+    const lvNum=levelFromCode(raw);
+    if(!lvNum){showLocalCodeInput('CÓDIGO INVÁLIDO!');return}
+    if(lvNum>NL()){showLocalCodeInput(`FASE ${lvNum} EXCEDE O MODO ${D().n}!`);return}
+    launchLocal(lvNum,false);
+  }
+  else if(a==='local_pvp')launchLocal(1,true)
+  else if(a==='multi')show(`<h2>MULTIPLAYER ONLINE</h2><p class="dim">ESCOLHA O MODO DE JOGO</p><button class="opt" data-a="multi_pvp">COMPETITIVO 1V1 (PVP)</button><button class="opt" data-a="multi_coop">COOP HISTÓRIA (2 JOGADORES)</button><button class="opt" data-a="mp">VOLTAR</button>`)
   else if(a==='multi_pvp')show(`<h2>COMPETITIVO 1V1</h2><p class="dim">UM CONTRA O OUTRO EM DISPOSITIVOS DIFERENTES</p><button class="opt" data-a="create_pvp">CRIAR SALA PVP</button><button class="opt" data-a="joinui">ENTRAR NA SALA</button><button class="opt" data-a="multi">VOLTAR</button>`)
   else if(a==='create_pvp')host(1,true)
   else if(a==='multi_coop')show(`<h2>COOP ONLINE</h2><p class="dim">JUNTOS CONTRA OS ZUMBIS</p><button class="opt" data-a="create">CRIAR SALA COOP</button><button class="opt" data-a="joinui">ENTRAR NA SALA</button><button class="opt" data-a="multi">VOLTAR</button>`)
@@ -1118,7 +1199,7 @@ ui.addEventListener('click',e=>{const o=e.target.closest('.opt');if(o){sel=opts(
 ui.addEventListener('pointerover',e=>{const o=e.target.closest('.opt');if(o){const i=opts().indexOf(o);if(i!==sel){sel=i;mark();au();sfx.tick()}}});
 
 /* ===== ENTRADAS ===== */
-const clr=()=>{keys.l=keys.r=keys.u=keys.d=keys.a=keys.s=keys.c=keys.run=0;const yb=$('#by');yb&&yb.classList.remove('on')};
+const clr=()=>{keys.l=keys.r=keys.u=keys.d=keys.a=keys.s=keys.c=keys.run=0;for(const k in keys2)keys2[k]=0;const yb=$('#by');yb&&yb.classList.remove('on')};
 addEventListener('keydown',e=>{
   if(e.code==='KeyM'&&document.activeElement.tagName!=='INPUT'){muted=!muted;if(!muted)au();return}
   const k=kmap[e.code];
@@ -1129,8 +1210,9 @@ addEventListener('keydown',e=>{
   if(state==='story'){if(!e.repeat){if(e.code==='Escape')storyEnd();else if(e.code==='Enter'||k==='a'||k==='s')storyNext()}e.preventDefault();return}
   if(paused&&e.code==='KeyQ'){paused=0;title();return}
   if(e.code==='Enter'||e.code==='KeyP'||e.code==='Escape'){if(!e.repeat)togglePause();e.preventDefault();return}
+  if(LOCAL){const a=KM1[e.code],b=KM2[e.code];if(a||b){au();if(a)keys[a]=1;if(b)keys2[b]=1;e.preventDefault()}return}
   if(k){au();keys[k]=1;e.preventDefault()}});
-addEventListener('keyup',e=>{const k=kmap[e.code];if(k)keys[k]=0});
+addEventListener('keyup',e=>{if(LOCAL){const a=KM1[e.code],b=KM2[e.code];if(a)keys[a]=0;if(b)keys2[b]=0;return}const k=kmap[e.code];if(k)keys[k]=0});
 addEventListener('blur',clr);document.addEventListener('visibilitychange',()=>{if(document.hidden){clr();if(!paused)togglePause()}});
 function bind(id,k){const el=$('#'+id);const on=e=>{e.preventDefault();au();el.classList.add('on');
   if(ui.style.display!=='none'){if(k==='u'||k==='d')nav(k==='u'?-1:1);else if(k==='a'||k==='s'){const o=opts()[sel];if(o)act(o.dataset.a,o)}return}if(state==='story'){(k==='a'||k==='s')&&storyNext();return}keys[k]=1},off=()=>{keys[k]=0;el.classList.remove('on')};
