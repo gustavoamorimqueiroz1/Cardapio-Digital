@@ -1219,7 +1219,7 @@ function bossOpen(e,b){const p=b.o||me;
 /* jogador */
 const baseStep=pstep;
 pstep=function(p,k){if(p.dead)return;
-  if(MT==11&&k.c&&!p.pc){if(p.box){const x=p.x+p.f*24-12,h=CR.filter(c=>c!==p.box&&Math.abs(c[0]-x)<20).length;p.box[0]=x;p.box[1]=GY-24*(h+1);blocks.push(p.box);p.box=null;sfx.ok()}
+  if(CR.length&&k.c&&!p.pc&&!p.car){if(p.box){let x=p.x+p.f*24-12;const under1=CR.find(c=>c!==p.box&&Math.abs(c[0]-x)<30);if(under1)x=under1[0];const h=CR.filter(c=>c!==p.box&&Math.abs(c[0]-x)<20).length;p.box[0]=x;p.box[1]=GY-24*(h+1);blocks.push(p.box);p.box=null;sfx.ok()}
     else{const c=CR.filter(c=>Math.abs(c[0]+12-p.x)<34).sort((a,b)=>a[1]-b[1])[0];if(c){p.box=c;blocks=blocks.filter(b=>b!==c);sfx.tick()}}}
   const air=!p.on&&!p.car&&!p.cl,tap=k.a&&!p.pa;p.pa=k.a;
   if(p.on)p.dj=1;else if(air&&tap&&p.dj&&WHO[p.who].toUpperCase().includes('BRUCE')){p.vy=-5;p.dj=0;sfx.jump()}
@@ -1273,6 +1273,8 @@ render=function(){baseRender();if(state!=='play'||pvpMode||paused)return;
   const q=SW.find(s=>Math.abs(s.x-me.x)<150);
   const near=boss&&ens.includes(boss)&&Math.abs(boss.x-me.x)<400;if(near)HT++;
   const m=near?(HT<300?BOSSES[lv]:''):q&&!q.z.open?PN[PK()]:intro>0?(FL?'MISTURA: '+[...FL].map(c=>NM[c]).join(' + '):TIP[MT]):'';
+  const cx=CR.some(c=>Math.abs(c[0]+12-me.x)<45)||me.box;
+  if(cx&&!near){R('#000b',0,56,VW,12);txt(me.box?'APERTE X PARA SOLTAR':'APERTE X PARA PEGAR A CAIXA',VW/2,65,'#fff','center',5)}
   if(m){R('#000b',0,42,VW,12);txt(m,VW/2,51,'#ff0','center',5)}};
 
 const baseGround=ground;
